@@ -1,0 +1,2051 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>城市设计竞赛计划看板</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+/* ==========================================================
+   主题系统
+   ========================================================== */
+:root {
+  --bg-page: #ECEEF0;
+  --bg-card: #FFFFFF;
+  --bg-toolbar: #FFFFFF;
+  --bg-sidebar: #F0F2F5;
+  --bg-row-hover: rgba(0,0,0,0.018);
+  --bg-input: #FFFFFF;
+  --text-primary: #1F2329;
+  --text-secondary: #646A73;
+  --text-tertiary: #8F959E;
+  --border-color: #D4D6DA;
+  --border-light: #E2E4E8;
+  --border-input: #C8CBD0;
+  --primary: #3370FF;
+  --primary-hover: #558BFF;
+  --primary-bg: #EAF0FF;
+  --success: #00B365;
+  --warning: #FF8F1F;
+  --danger: #F54A45;
+  --danger-soft: rgba(245,74,69,0.12);
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.06);
+  --shadow-modal: 0 8px 32px rgba(0,0,0,0.15);
+  --shadow-popup: 0 4px 16px rgba(0,0,0,0.12);
+  --scrollbar-thumb: #C8CBD0;
+  --scrollbar-thumb-hover: #A8ABB2;
+  --sidebar-width: 200px;
+  --track-height: 34px;
+  --overdue-blink: #F54A45;
+  --company-tag-bg: #EAF0FF;
+  --company-tag-text: #3370FF;
+  --milestone-color: #FF8F1F;
+  --milestone-border: #E67E00;
+}
+
+[data-theme="dark"] {
+  --bg-page: #1A1D21;
+  --bg-card: #2B2D30;
+  --bg-toolbar: #2B2D30;
+  --bg-sidebar: #242628;
+  --bg-row-hover: rgba(255,255,255,0.03);
+  --bg-input: #3D3F43;
+  --text-primary: #E5E6E8;
+  --text-secondary: #9B9EA4;
+  --text-tertiary: #6C6F75;
+  --border-color: #3D3F43;
+  --border-light: #35373B;
+  --border-input: #4A4D52;
+  --primary: #558BFF;
+  --primary-hover: #70A0FF;
+  --primary-bg: #1E2A4A;
+  --success: #00D16F;
+  --warning: #FFA940;
+  --danger: #F76A66;
+  --danger-soft: rgba(247,106,102,0.15);
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.25);
+  --shadow-modal: 0 8px 32px rgba(0,0,0,0.45);
+  --shadow-popup: 0 4px 16px rgba(0,0,0,0.35);
+  --scrollbar-thumb: #4A4D52;
+  --scrollbar-thumb-hover: #5C5F64;
+  --overdue-blink: #F76A66;
+  --company-tag-bg: #1E2A4A;
+  --company-tag-text: #8AB2FF;
+  --milestone-color: #FFA940;
+  --milestone-border: #E68A2E;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%; overflow: hidden;
+  font-family: -apple-system, "Microsoft YaHei", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 14px; color: var(--text-primary); background: var(--bg-page);
+  transition: background .2s, color .2s;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+/* ===== 顶部工具栏 ===== */
+.toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; height: 48px; background: var(--bg-toolbar);
+  border-bottom: 1px solid var(--border-color); flex-shrink: 0; z-index: 100;
+  transition: background .2s, border-color .2s;
+}
+.toolbar .proj-title {
+  font-size: 16px; font-weight: 600; color: var(--text-primary);
+  cursor: pointer; padding: 2px 8px; border-radius: 4px;
+  max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.toolbar .proj-title:hover { background: var(--primary-bg); }
+.toolbar .proj-title.editing {
+  background: var(--primary-bg); outline: 2px solid var(--primary); outline-offset: 1px;
+}
+.toolbar-actions { display: flex; gap: 6px; align-items: center; }
+.toolbar-actions button {
+  padding: 5px 12px; border: 1px solid var(--border-input); border-radius: 6px;
+  background: var(--bg-card); color: var(--text-primary); cursor: pointer; font-size: 12px;
+  transition: all .15s; white-space: nowrap;
+}
+.toolbar-actions button:hover { border-color: var(--primary); color: var(--primary); }
+.toolbar-actions .theme-btn {
+  width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 16px; border-radius: 50%;
+}
+
+/* ===== 主容器 ===== */
+#app { display: flex; flex-direction: column; height: calc(100vh - 48px); }
+.split-pane { flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+
+/* 上栏 */
+#topPane {
+  height: 30%; min-height: 180px;
+  display: flex; gap: 12px;
+  padding: 10px 12px 4px 12px; overflow: hidden; flex-shrink: 0;
+}
+
+/* 分隔条 */
+#divider {
+  height: 4px; background: var(--border-color); cursor: row-resize;
+  flex-shrink: 0; position: relative; z-index: 10; transition: background .2s;
+}
+#divider::after {
+  content: ''; position: absolute; left: 50%; top: 0.5px;
+  width: 36px; height: 3px; background: var(--text-tertiary);
+  border-radius: 2px; transform: translateX(-50%);
+}
+#divider:hover { background: var(--text-tertiary); }
+#divider.active { background: var(--primary); }
+
+/* 下栏 */
+#bottomPane {
+  flex: 1; padding: 4px 12px 10px 12px;
+  overflow: hidden; display: flex; flex-direction: column;
+}
+
+/* ===== 卡片 ===== */
+.card {
+  background: var(--bg-card); border-radius: 8px;
+  box-shadow: var(--shadow-card); padding: 12px 14px; overflow-y: auto;
+  transition: background .2s, box-shadow .2s;
+}
+.card-title {
+  font-size: 13px; font-weight: 600; color: var(--text-primary);
+  margin-bottom: 8px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-light);
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+/* ===== 项目信息 ===== */
+#projectCard { flex: 1; }
+.proj-field { margin-bottom: 4px; display: flex; align-items: flex-start; }
+.proj-field label {
+  font-size: 12px; color: var(--text-secondary); width: 82px;
+  flex-shrink: 0; margin-top: 4px; line-height: 1.6;
+}
+.proj-field .value {
+  flex: 1; padding: 2px 6px; border-radius: 4px;
+  cursor: text; font-size: 13px; line-height: 1.6; min-height: 22px;
+}
+.proj-field .value:hover { background: var(--bg-sidebar); }
+.proj-field .value.editing { background: var(--primary-bg); outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* 倒计时 */
+.countdown {
+  font-size: 20px; font-weight: 700; color: var(--danger);
+  margin: 4px 0; letter-spacing: 0.5px;
+}
+
+/* 进度条 */
+.progress-wrap { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.progress-bar { flex: 1; height: 6px; background: var(--border-light); border-radius: 3px; overflow: hidden; }
+.progress-fill {
+  height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-hover));
+  border-radius: 3px; transition: width .4s;
+}
+.progress-label { font-size: 12px; color: var(--text-secondary); min-width: 36px; text-align: right; }
+.stat-row { display: flex; gap: 14px; margin-top: 2px; flex-wrap: wrap; }
+.stat-item { font-size: 12px; color: var(--text-secondary); }
+.stat-item strong { color: var(--text-primary); font-size: 14px; }
+
+/* ===== 人员配置 ===== */
+#teamCard { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+#teamList { flex: 1; overflow-y: auto; padding: 2px 0; }
+.company-group { margin-bottom: 8px; }
+.company-group:last-child { margin-bottom: 0; }
+.company-header {
+  font-size: 11px; font-weight: 600; color: var(--text-secondary);
+  padding: 2px 4px; margin-bottom: 3px;
+  display: flex; align-items: center; gap: 6px;
+}
+.company-header .del-btn {
+  width: 14px; height: 14px; border-radius: 50%; border: none;
+  background: var(--danger); color: #fff; font-size: 8px;
+  line-height: 14px; text-align: center; cursor: pointer; display: none;
+}
+.company-header:hover .del-btn { display: block; }
+.company-name-edit { cursor: text; border-radius: 3px; padding: 0 2px; min-width: 30px; }
+.company-name-edit:focus { outline: 1px solid var(--primary); background: var(--primary-bg); }
+.company-members { display: flex; flex-wrap: wrap; gap: 5px; }
+.team-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+.person-card {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 16px; border: 1.5px solid;
+  background: var(--bg-card); user-select: none; cursor: default;
+  transition: box-shadow .15s, background .2s;
+}
+.person-card:hover { box-shadow: 0 1px 6px rgba(0,0,0,0.08); }
+.person-card .avatar {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 11px; font-weight: 600; flex-shrink: 0;
+}
+.person-card .name { font-size: 12px; font-weight: 500; color: var(--text-primary); }
+.person-card .role-tag {
+  font-size: 10px; padding: 0 5px; border-radius: 4px;
+  color: #fff; line-height: 16px; margin-left: 2px;
+}
+.person-card .task-count { font-size: 11px; color: var(--text-tertiary); margin-left: 2px; }
+.person-card .delete-btn {
+  display: none; position: absolute; top: -5px; left: -5px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--danger); color: #fff; border: none;
+  font-size: 10px; line-height: 16px; text-align: center; cursor: pointer;
+}
+.person-card:hover .delete-btn { display: block; }
+.person-card.warning {
+  border-color: var(--warning) !important;
+  animation: pulse-warn 1.5s infinite;
+}
+@keyframes pulse-warn {
+  0%,100% { box-shadow: 0 0 0 0 rgba(255,143,31,0.25); }
+  50% { box-shadow: 0 0 0 5px rgba(255,143,31,0); }
+}
+
+/* 角色颜色 */
+.role-pd .avatar, .role-pd .role-tag { background: #7C61FF; }
+.role-pd { border-color: #7C61FF; }
+.role-pm .avatar, .role-pm .role-tag { background: var(--primary); }
+.role-pm { border-color: var(--primary); }
+.role-pl .avatar, .role-pl .role-tag { background: var(--success); }
+.role-pl { border-color: var(--success); }
+.role-des .avatar, .role-des .role-tag { background: var(--warning); }
+.role-des { border-color: var(--warning); }
+
+.add-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px; border: 1.5px dashed var(--border-input); border-radius: 16px;
+  background: transparent; color: var(--text-secondary); cursor: pointer;
+  font-size: 12px; transition: all .15s;
+}
+.add-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 角色选择弹出 */
+.role-select-popup {
+  position: fixed; background: var(--bg-card); border-radius: 8px;
+  box-shadow: var(--shadow-popup); padding: 4px;
+  z-index: 2000; display: none;
+}
+.role-select-popup.show { display: block; }
+.role-select-popup button {
+  display: block; width: 100%; padding: 7px 16px; border: none;
+  background: none; cursor: pointer; text-align: left;
+  font-size: 13px; border-radius: 4px; white-space: nowrap;
+  color: var(--text-primary);
+}
+.role-select-popup button:hover { background: var(--bg-sidebar); }
+.role-select-popup .dot {
+  display: inline-block; width: 8px; height: 8px;
+  border-radius: 50%; margin-right: 8px;
+}
+
+/* ===== 公司管理弹窗 ===== */
+.company-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-bottom: 1px solid var(--border-light);
+}
+.company-item .company-color {
+  width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+}
+.company-item input {
+  flex: 1; border: 1px solid var(--border-input); border-radius: 4px;
+  padding: 4px 8px; font-size: 13px; background: var(--bg-input); color: var(--text-primary);
+}
+.company-item .del-company-btn {
+  padding: 2px 8px; border: 1px solid var(--danger); border-radius: 4px;
+  background: transparent; color: var(--danger); font-size: 11px; cursor: pointer;
+}
+
+/* ===== 甘特图 ===== */
+#ganttContainer {
+  flex: 1; display: flex; flex-direction: column;
+  background: var(--bg-card); border-radius: 8px;
+  box-shadow: var(--shadow-card); overflow: hidden;
+  transition: background .2s, box-shadow .2s;
+}
+.gantt-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px; border-bottom: 1px solid var(--border-light); flex-shrink: 0;
+}
+.gantt-header h2 { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.gantt-header .view-controls { display: flex; align-items: center; gap: 4px; }
+.gantt-header .view-controls button {
+  padding: 3px 10px; border: 1px solid var(--border-input); border-radius: 4px;
+  background: var(--bg-card); cursor: pointer; font-size: 12px; color: var(--text-secondary);
+}
+.gantt-header .view-controls button.active {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+}
+
+.gantt-body { flex: 1; overflow: hidden; position: relative; }
+
+/* 单滚动容器 */
+.gantt-canvas-wrap { overflow: auto; height: 100%; }
+
+/* 内层flex容器，容纳侧边栏和画布 */
+.gantt-inner { display: flex; min-width: fit-content; padding-right: 30px; }
+
+/* 侧边栏 — 用sticky固定在左侧，与画布在同一滚动容器中 */
+.gantt-sidebar {
+  position: sticky; left: 0; z-index: 10; align-self: flex-start;
+  width: var(--sidebar-width); flex-shrink: 0;
+  border-right: 1px solid var(--border-light); background: var(--bg-sidebar);
+  transition: background .2s, border-color .2s;
+}
+/* 与时间轴等高的粘性占位（44px），使左侧行与画布对齐 */
+.gantt-sidebar::before {
+  content: ''; display: block; height: 44px;
+  position: sticky; top: 0; z-index: 15;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-light);
+}
+.gantt-sidebar .section-row {
+  display: flex; align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 12px; font-weight: 500; color: var(--text-primary);
+  position: relative; min-height: 34px;
+}
+.gantt-sidebar .section-row .edit-name {
+  flex: 1; background: none; border: none; font-size: 12px;
+  font-weight: 500; color: var(--text-primary); cursor: text;
+  padding: 2px 4px; border-radius: 3px; min-width: 0;
+}
+.gantt-sidebar .section-row .edit-name:focus { background: var(--primary-bg); outline: 1px solid var(--primary); }
+.gantt-sidebar .section-row .sec-actions {
+  display: flex; gap: 2px; flex-shrink: 0;
+}
+.gantt-sidebar .section-row .sec-actions button {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1px solid var(--border-input); background: var(--bg-card);
+  color: var(--text-tertiary); cursor: pointer; font-size: 10px;
+  line-height: 16px; text-align: center; display: none;
+}
+.gantt-sidebar .section-row:hover .sec-actions button { display: block; }
+.gantt-sidebar .section-row .sec-actions button:hover { border-color: var(--primary); color: var(--primary); }
+.gantt-sidebar .section-row .sec-actions .del-sec-btn:hover { border-color: var(--danger); color: var(--danger); }
+.gantt-sidebar .add-section-row {
+  padding: 6px 8px; border-bottom: 1px solid var(--border-light);
+}
+.gantt-sidebar .add-section-row button {
+  width: 100%; padding: 4px; border: 1.5px dashed var(--border-input); border-radius: 6px;
+  background: transparent; color: var(--text-tertiary); cursor: pointer; font-size: 11px;
+  transition: all .15s;
+}
+.gantt-sidebar .add-section-row button:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 画布 */
+.gantt-canvas { position: relative; flex-shrink: 0; min-width: 100%; }
+
+/* 时间轴 */
+.gantt-timeline {
+  height: 44px; position: sticky; top: 0; z-index: 5;
+  background: var(--bg-sidebar); border-bottom: 1px solid var(--border-light);
+  transition: background .2s;
+}
+.gantt-timeline .tick {
+  position: absolute; top: 0; height: 100%;
+  border-left: 1px solid var(--border-light);
+  font-size: 10px; color: var(--text-tertiary);
+  text-align: center; display: flex; flex-direction: column;
+  justify-content: center; line-height: 1.3;
+}
+.gantt-timeline .tick.month { border-left-color: var(--border-color); font-weight: 600; }
+
+/* 今日竖线 */
+.today-line {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--danger); z-index: 5; pointer-events: none;
+}
+.today-line::before {
+  content: '今日'; position: absolute; top: 0; left: 50%;
+  transform: translateX(-50%); font-size: 9px; color: var(--danger);
+  background: var(--bg-card); padding: 0 4px; white-space: nowrap;
+}
+
+/* 甘特图行 */
+.gantt-row {
+  position: relative; border-bottom: 1px solid var(--border-light);
+  transition: background .2s;
+}
+.gantt-row:nth-child(even) { background: var(--bg-row-hover); }
+.gantt-row.drop-highlight { background: var(--primary-bg); }
+
+/* 里程碑行 */
+.milestone-row {
+  position: relative; border-bottom: 1px solid var(--border-light);
+  min-height: 40px;
+}
+
+/* 网格线 */
+.gantt-row .grid-line, .milestone-row .grid-line {
+  position: absolute; top: 0; bottom: 0;
+  border-left: 1px solid var(--border-light); pointer-events: none;
+}
+
+/* 任务条 */
+.task-bar {
+  position: absolute; height: 28px; border-radius: 4px;
+  cursor: pointer; z-index: 2; min-width: 8px;
+  display: flex; align-items: center; padding: 0 6px;
+  font-size: 11px;
+  overflow: hidden; white-space: nowrap;
+  user-select: none; transition: box-shadow .12s, background .2s;
+}
+.task-bar:hover { z-index: 3; box-shadow: 0 2px 8px rgba(0,0,0,0.16); }
+.task-bar .bar-name { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.task-bar .bar-assignee { flex-shrink: 0; font-size: 10px; opacity: 0.85; margin-left: auto; padding-left: 4px; }
+.task-bar .resize-handle {
+  position: absolute; top: 0; width: 5px; height: 100%;
+  cursor: ew-resize; z-index: 4;
+}
+.task-bar .resize-handle.left { left: 0; }
+.task-bar .resize-handle.right { right: 0; }
+
+/* 任务状态 — 已完成改为灰色 */
+.task-bar.status-completed { background: #C8CBD0; border: 1px solid #B0B3B8; color: #646A73; }
+[data-theme="dark"] .task-bar.status-completed { background: #4A4D52; border: 1px solid #5C5F64; color: #9B9EA4; }
+.task-bar.status-in-progress { background: var(--primary); border: 1px solid var(--primary); color: #fff; }
+.task-bar.status-not-started { background: var(--bg-card); border: 1.5px solid var(--border-input); color: var(--text-secondary); }
+.task-bar.status-delayed { background: var(--danger); border: 1px solid var(--danger); color: #fff; animation: blink-delay 1s infinite; }
+@keyframes blink-delay { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+/* 拖拽创建预览 */
+.task-preview {
+  position: absolute; height: 28px; border-radius: 4px;
+  background: var(--primary-bg); border: 2px dashed var(--primary);
+  z-index: 10; pointer-events: none;
+}
+
+/* ===== 看图节点 ===== */
+.milestone-marker {
+  position: absolute; width: 14px; height: 14px;
+  background: var(--milestone-color); border: 2px solid var(--milestone-border);
+  border-radius: 50%; z-index: 6; cursor: ew-resize;
+  transform: translateX(-50%);
+}
+.milestone-marker.milestone-past {
+  background: #C8CBD0;
+  border-color: #B0B3B8;
+}
+[data-theme="dark"] .milestone-marker.milestone-past {
+  background: #4A4D52;
+  border-color: #5C5F64;
+}
+.milestone-label {
+  position: absolute; transform: translateX(-50%);
+  font-size: 11px; color: var(--text-primary);
+  white-space: nowrap; text-align: center; line-height: 1.3;
+  pointer-events: none;
+}
+.milestone-label.milestone-past {
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+/* ===== 任务详情弹窗 ===== */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.35); z-index: 3000;
+  justify-content: center; align-items: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--bg-card); border-radius: 10px;
+  width: 500px; max-width: 92vw; max-height: 85vh;
+  overflow-y: auto; padding: 24px;
+  box-shadow: var(--shadow-modal);
+  transition: background .2s;
+}
+.modal h3 {
+  font-size: 16px; font-weight: 600; color: var(--text-primary);
+  margin-bottom: 14px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-light);
+}
+.modal .field { margin-bottom: 10px; }
+.modal .field label {
+  display: block; font-size: 12px; color: var(--text-secondary);
+  margin-bottom: 2px; font-weight: 500;
+}
+.modal .field input, .modal .field textarea, .modal .field select {
+  width: 100%; padding: 6px 10px;
+  border: 1px solid var(--border-input); border-radius: 6px;
+  font-size: 13px; font-family: inherit;
+  background: var(--bg-input); color: var(--text-primary);
+}
+.modal .field textarea { min-height: 54px; resize: vertical; }
+.modal .field input:focus, .modal .field textarea:focus, .modal .field select:focus {
+  outline: none; border-color: var(--primary);
+}
+.modal .form-row { display: flex; gap: 10px; }
+.modal .form-row .field { flex: 1; }
+.modal .modal-actions {
+  display: flex; justify-content: flex-end; gap: 8px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-light);
+}
+.modal .modal-actions button {
+  padding: 6px 18px; border-radius: 6px; font-size: 13px;
+  cursor: pointer; border: 1px solid var(--border-input);
+  background: var(--bg-card); color: var(--text-primary);
+}
+.modal .modal-actions button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.modal .modal-actions button.primary:hover { background: var(--primary-hover); }
+.modal .modal-actions button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+.assignee-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.assignee-tag { font-size: 11px; padding: 2px 8px; background: var(--primary-bg); color: var(--primary); border-radius: 10px; }
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+  padding: 8px 20px; border-radius: 6px; color: #fff;
+  font-size: 13px; z-index: 5000;
+  opacity: 0; transition: opacity .25s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+
+/* ===== 响应式 ===== */
+@media (max-width: 768px) {
+  #topPane { flex-direction: column; height: auto !important; min-height: 0; }
+  #projectCard, #teamCard { min-height: 140px; }
+  .gantt-sidebar { --sidebar-width: 130px; }
+  .countdown { font-size: 16px; }
+  :root { --track-height: 30px; }
+}
+
+.drag-over { background: var(--primary-bg) !important; }
+</style>
+</head>
+<body>
+
+<!-- ===== 顶部工具栏 ===== -->
+<div class="toolbar">
+  <div class="proj-title" id="projectTitle" title="点击编辑竞赛名称">城市设计竞赛 · 计划看板</div>
+  <div class="toolbar-actions">
+    <button class="theme-btn" onclick="toggleTheme()" id="themeToggle" title="切换主题">🌙</button>
+    <button onclick="loadTemplate()" title="导入标准计划模板">📋 导入模板</button>
+    <button onclick="exportPNG()" title="导出甘特图为PNG">🖼 导出PNG</button>
+    <button onclick="exportExcel()" title="导出任务列表为Excel">📊 导出Excel</button>
+    <button onclick="openMilestoneModal()" title="设置看图节点，支持多个">👁 看图节点</button>
+    <button onclick="resetAll()" style="border-color:var(--danger);color:var(--danger);" title="重置数据">🗑 重置</button>
+  </div>
+</div>
+
+<!-- ===== 主容器 ===== -->
+<div id="app">
+  <div class="split-pane">
+
+    <!-- 上栏 -->
+    <div id="topPane">
+      <!-- 左：项目信息 -->
+      <div class="card" id="projectCard">
+        <div class="card-title">📋 项目基础信息</div>
+        <div class="proj-field">
+          <label>截止日期</label>
+          <input type="datetime-local" id="deadlineInput" style="border:1px solid var(--border-input);border-radius:6px;padding:2px 8px;font-size:13px;flex:1;background:var(--bg-input);color:var(--text-primary);">
+        </div>
+        <div class="proj-field">
+          <label>项目地点</label>
+          <div class="value" data-field="location" contenteditable="false"></div>
+        </div>
+        <div class="proj-field">
+          <label>项目面积</label>
+          <div class="value" data-field="siteArea" contenteditable="false"></div>
+        </div>
+        <div class="proj-field">
+          <label>项目简介</label>
+          <div class="value" data-field="description" contenteditable="false" style="min-height:32px;"></div>
+        </div>
+        <div class="countdown" id="countdownDisplay">--天 --小时 --分钟</div>
+        <div class="progress-wrap">
+          <span style="font-size:12px;color:var(--text-secondary);width:60px;flex-shrink:0;">项目进度</span>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+          <span class="progress-label" id="progressLabel">0%</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-item">今日待办：<strong id="todayCount">0</strong></span>
+          <span class="stat-item">总任务：<strong id="totalTasks">0</strong></span>
+          <span class="stat-item">已完成：<strong id="doneTasks">0</strong></span>
+        </div>
+      </div>
+
+      <!-- 右：人员配置 -->
+      <div class="card" id="teamCard">
+        <div class="card-title">👥 人员配置 <span style="font-size:11px;font-weight:400;color:var(--text-tertiary);">拖拽卡片可排序，拖到任务条可分配</span></div>
+        <div id="teamList"></div>
+        <div class="team-actions">
+          <button class="add-btn" id="addCompanyBtn" title="添加联合体公司">🏢 添加联合体</button>
+        </div>
+        <div class="role-select-popup" id="roleSelectPopup">
+          <button data-role="pd"><span class="dot" style="background:#7C61FF;"></span>项目主管</button>
+          <button data-role="pm"><span class="dot" style="background:#3370FF;"></span>项目经理</button>
+          <button data-role="pl"><span class="dot" style="background:#00B365;"></span>项目主创</button>
+          <button data-role="des"><span class="dot" style="background:#FF8F1F;"></span>设计师</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="divider"></div>
+
+    <!-- 下栏：甘特图 -->
+    <div id="bottomPane">
+      <div id="ganttContainer">
+        <div class="gantt-header">
+          <h2>📅 甘特图计划</h2>
+          <div class="view-controls">
+            <button class="active" data-view="week" onclick="setView('week')">按周</button>
+            <button data-view="month" onclick="setView('month')">按月</button>
+          </div>
+        </div>
+        <div class="gantt-body" id="ganttBody">
+          <div class="gantt-canvas-wrap" id="ganttCanvasWrap">
+            <div class="gantt-inner" id="ganttInner">
+              <div class="gantt-sidebar" id="ganttSidebar"></div>
+              <div class="gantt-canvas" id="ganttCanvas"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 任务详情弹窗 ===== -->
+<div class="modal-overlay" id="taskModal">
+  <div class="modal">
+    <h3>📝 任务详情</h3>
+    <div class="field"><label>任务名称</label><input type="text" id="editTaskName"></div>
+    <div class="form-row">
+      <div class="field"><label>状态</label>
+        <select id="editTaskStatus">
+          <option value="not-started">未开始</option>
+          <option value="in-progress">进行中</option>
+          <option value="completed">已完成</option>
+          <option value="delayed">延期</option>
+        </select>
+      </div>
+      <div class="field"><label>优先级</label>
+        <select id="editTaskPriority">
+          <option value="low">低</option>
+          <option value="medium">中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>开始日期</label><input type="date" id="editTaskStart"></div>
+      <div class="field"><label>结束日期</label><input type="date" id="editTaskEnd"></div>
+    </div>
+    <div class="field"><label>任务描述 / 备注</label><textarea id="editTaskDesc" placeholder="详细描述任务内容..."></textarea></div>
+    <div class="field"><label>交付物要求</label><textarea id="editTaskDeliverables" placeholder="列出需要交付的成果..."></textarea></div>
+    <div class="field"><label>外部链接</label><input type="url" id="editTaskLink" placeholder="https://..."></div>
+    <div class="field"><label>负责人</label><div class="assignee-tags" id="editTaskAssignees"></div></div>
+    <input type="hidden" id="editTaskId">
+    <div class="modal-actions">
+      <button class="danger" onclick="deleteTask()">🗑 删除任务</button>
+      <button onclick="closeTaskModal()">取消</button>
+      <button class="primary" onclick="saveTask()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 看图节点设置弹窗（支持多个节点） ===== -->
+<div class="modal-overlay" id="milestoneModal">
+  <div class="modal" style="width:520px;">
+    <h3>👁 看图节点设置</h3>
+    <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">可添加多个看图节点，在甘特图上可左右拖动调整日期。已过去的节点将自动变灰。</p>
+    <div id="milestoneList"></div>
+    <div style="margin-top:8px;">
+      <button onclick="addMilestoneModalItem()" class="add-btn" style="padding:4px 14px;font-size:12px;">＋ 添加看图节点</button>
+    </div>
+    <div class="modal-actions">
+      <button onclick="cancelMilestoneModal()">取消</button>
+      <button class="primary" onclick="saveMilestones()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Toast ===== -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+ *  城市设计竞赛计划看板 v6
+ *  数据模型：
+ *    project: { name, deadline, location, siteArea, description }
+ *    companies: [{ id, name }]
+ *    team: [{ id, companyId, role, name, order }]
+ *    sections: [{ id, name, order }]
+ *    tasks: [{ id, sectionId, name, startDate, endDate, priority,
+ *              status, description, deliverables, link, assigneeIds, order, track }]
+ *    milestones: [{ id, date, reviewer, note }]  ← v6: 支持多个看图节点
+ * ============================================================ */
+
+const ROLE_MAP = {
+  pd: { label: '项目主管', color: '#7C61FF', cls: 'role-pd' },
+  pm: { label: '项目经理', color: '#3370FF', cls: 'role-pm' },
+  pl: { label: '项目主创', color: '#00B365', cls: 'role-pl' },
+  des: { label: '设计师',   color: '#FF8F1F', cls: 'role-des' }
+};
+
+const COMPANY_COLORS = ['#3370FF','#7C61FF','#00B365','#FF8F1F','#F54A45'];
+
+let appData = null;
+let currentView = 'week';
+let timelineStart = null, timelineEnd = null, dayWidth = 0;
+let dragState = null;
+let dividerDragging = false;
+const TRACK_HEIGHT = 34;
+
+// ==================== 数据管理 ====================
+function getDefaultData() {
+  const defaultCId = genId();
+  return {
+    project: {
+      name: '点击编辑竞赛名称',
+      deadline: new Date(Date.now() + 30*24*60*60*1000).toISOString().slice(0, 16),
+      location: '点击编辑项目地点',
+      siteArea: '点击编辑项目面积',
+      description: '点击编辑项目简介'
+    },
+    companies: [{ id: defaultCId, name: '设计公司' }],
+    milestones: [],
+    team: [
+      { id: genId(), companyId: defaultCId, role: 'pd', name: '张明', order: 0 },
+      { id: genId(), companyId: defaultCId, role: 'pm', name: '李华', order: 1 },
+      { id: genId(), companyId: defaultCId, role: 'pl', name: '王磊', order: 2 },
+      { id: genId(), companyId: defaultCId, role: 'des', name: '赵丽', order: 3 }
+    ],
+    sections: [
+      { id: 's1', name: '前期调研与分析',     order: 0 },
+      { id: 's2', name: '概念方案设计',       order: 1 },
+      { id: 's3', name: '方案深化设计',       order: 2 },
+      { id: 's4', name: '中期汇报与方案调整', order: 3 },
+      { id: 's5', name: '成果制作与排版',     order: 4 },
+      { id: 's6', name: '最终提交与准备',     order: 5 }
+    ],
+    tasks: []
+  };
+}
+
+function loadData() {
+  const raw = localStorage.getItem('urbanPlanData2');
+  if (raw) {
+    try {
+      appData = JSON.parse(raw);
+      if (!appData.sections) appData.sections = getDefaultData().sections;
+      if (!appData.companies) appData.companies = [];
+      // v5 迁移：无公司但有人员时，创建默认公司
+      if (appData.companies.length === 0 && appData.team && appData.team.length > 0) {
+        const defaultC = { id: genId(), name: '设计公司' };
+        appData.companies.push(defaultC);
+        appData.team.forEach(p => { if (!p.companyId) p.companyId = defaultC.id; });
+      }
+      // v6 迁移：milestone（单对象）→ milestones（数组）
+      if (appData.milestone !== undefined) {
+        if (appData.milestone && appData.milestone.date) {
+          appData.milestones = [{ id: genId(), ...appData.milestone }];
+        } else {
+          appData.milestones = [];
+        }
+        delete appData.milestone;
+      }
+      if (!appData.milestones) appData.milestones = [];
+      return;
+    } catch(e) {}
+  }
+  appData = getDefaultData(); saveData();
+}
+function saveData() { localStorage.setItem('urbanPlanData2', JSON.stringify(appData)); }
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+
+// ==================== 主题切换 ====================
+function toggleTheme() {
+  const html = document.documentElement;
+  const current = html.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
+  localStorage.setItem('urbanPlanTheme', next);
+}
+function loadTheme() {
+  const saved = localStorage.getItem('urbanPlanTheme');
+  if (saved === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.getElementById('themeToggle').textContent = '☀️';
+  }
+}
+
+// ==================== 工具函数 ====================
+function formatDateShort(d) {
+  const dt = typeof d === 'string' ? new Date(d) : d;
+  return `${dt.getMonth()+1}/${dt.getDate()}`;
+}
+function formatDateFull(d) {
+  const dt = typeof d === 'string' ? new Date(d) : d;
+  return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+}
+function daysBetween(a, b) {
+  const ta = new Date(a); ta.setHours(0,0,0,0);
+  const tb = new Date(b); tb.setHours(0,0,0,0);
+  return Math.round((tb - ta) / (24*60*60*1000));
+}
+function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate()+n); return r; }
+function getMonday(d) {
+  const r = new Date(d); const day = r.getDay();
+  r.setDate(r.getDate() + (day === 0 ? -6 : 1 - day));
+  r.setHours(0,0,0,0); return r;
+}
+function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast ' + type + ' show';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ==================== 项目信息 ====================
+function renderProject() {
+  const p = appData.project;
+  const titleEl = document.getElementById('projectTitle');
+  titleEl.textContent = p.name || '点击编辑竞赛名称';
+
+  document.querySelectorAll('#projectCard .value[data-field]').forEach(el => {
+    const f = el.dataset.field;
+    el.textContent = p[f] || ('点击编辑' + ({location:'项目地点',siteArea:'项目面积',description:'项目简介'})[f]);
+  });
+  if (p.deadline) document.getElementById('deadlineInput').value = p.deadline.slice(0,16);
+  updateCountdown(); updateProgress(); updateTodayStats();
+}
+
+function updateCountdown() {
+  const el = document.getElementById('countdownDisplay');
+  const deadline = appData.project.deadline;
+  if (!deadline) { el.textContent = '请设置截止日期'; return; }
+  const now = new Date(), end = new Date(deadline);
+  const diff = end - now;
+  if (diff <= 0) { el.textContent = '⛔ 已过截止日期！'; return; }
+  const days = Math.floor(diff / (24*60*60*1000));
+  const hours = Math.floor((diff % (24*60*60*1000)) / (60*60*1000));
+  const mins = Math.floor((diff % (60*60*1000)) / (60*1000));
+  el.textContent = `距离最终提交还有 ${days}天 ${hours}小时 ${mins}分钟`;
+}
+
+function updateProgress() {
+  const tasks = appData.tasks, total = tasks.length, done = tasks.filter(t => t.status === 'completed').length;
+  const pct = total === 0 ? 0 : Math.round(done / total * 100);
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = pct + '%';
+  document.getElementById('totalTasks').textContent = total;
+  document.getElementById('doneTasks').textContent = done;
+}
+
+function updateTodayStats() {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const count = appData.tasks.filter(t => {
+    if (t.status === 'completed') return false;
+    const s = t.startDate ? new Date(t.startDate) : null;
+    const e = t.endDate ? new Date(t.endDate) : null;
+    return s && e && s <= today && e >= today;
+  }).length;
+  document.getElementById('todayCount').textContent = count;
+}
+
+// ==================== 公司 / 联合体管理 ====================
+function getCompanies() {
+  return appData.companies || [];
+}
+function getCompany(id) {
+  return getCompanies().find(c => c.id === id);
+}
+function getCompanyColor(idx) {
+  return COMPANY_COLORS[idx % COMPANY_COLORS.length];
+}
+function addCompany() {
+  const companies = getCompanies();
+  if (companies.length >= 4) { showToast('最多添加4个联合体公司','error'); return; }
+  const name = prompt('请输入联合体公司名称：');
+  if (!name || !name.trim()) return;
+  const newC = { id: genId(), name: name.trim() };
+  companies.push(newC);
+  saveData(); renderAll(); showToast('已添加联合体：' + name);
+}
+function removeCompany(id) {
+  if (!confirm('确定删除此公司？其成员将变为未分组。')) return;
+  appData.companies = appData.companies.filter(c => c.id !== id);
+  appData.team.forEach(p => { if (p.companyId === id) p.companyId = ''; });
+  saveData(); renderAll();
+}
+
+// ==================== 人员渲染 ====================
+function renderTeam() {
+  const container = document.getElementById('teamList');
+  const companies = getCompanies();
+  const sorted = [...appData.team].sort((a, b) => {
+    const aIdx = a.companyId ? companies.findIndex(c => c.id === a.companyId) : -1;
+    const bIdx = b.companyId ? companies.findIndex(c => c.id === b.companyId) : -1;
+    if (aIdx !== bIdx) return aIdx - bIdx;
+    return (a.order || 0) - (b.order || 0);
+  });
+
+  if (companies.length >= 1) {
+    const groups = {};
+    sorted.forEach(p => {
+      const cid = p.companyId || '';
+      if (!groups[cid]) groups[cid] = [];
+      groups[cid].push(p);
+    });
+    let html = '';
+    if (groups[''] && groups[''].length > 0 && companies.length >= 2) {
+      html += renderCompanyGroup('', null, groups['']);
+    } else if (groups[''] && groups[''].length > 0 && companies.length === 1) {
+      const firstC = companies[0];
+      if (!groups[firstC.id]) groups[firstC.id] = [];
+      const existingIds = new Set(groups[firstC.id].map(p => p.id));
+      groups[''].forEach(p => { if (!existingIds.has(p.id)) groups[firstC.id].push(p); });
+    }
+    companies.forEach((c, idx) => {
+      const members = groups[c.id] || [];
+      html += renderCompanyGroup(c.id, c, members);
+    });
+    container.innerHTML = html;
+  } else {
+    container.innerHTML = sorted.map(p => renderPersonCard(p)).join('');
+  }
+
+  // 绑定拖拽重新排序（插入式排序）
+  container.addEventListener('dragstart', e => {
+    const card = e.target.closest('.person-card');
+    if (card) {
+      e.dataTransfer.setData('text/plain', card.dataset.id);
+      e.dataTransfer.effectAllowed = 'move';
+    }
+  });
+  container.addEventListener('dragover', e => { e.preventDefault(); });
+  container.addEventListener('drop', e => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain');
+    if (!id) return;
+    const targetCard = e.target.closest('.person-card');
+    if (targetCard && targetCard.dataset.id && targetCard.dataset.id !== id) {
+      const from = appData.team.find(p => p.id === id);
+      const to = appData.team.find(p => p.id === targetCard.dataset.id);
+      if (from && to) {
+        const fromOrder = from.order;
+        const toOrder = to.order;
+        if (fromOrder !== toOrder) {
+          if (fromOrder < toOrder) {
+            // 往后移：中间的人全部前移一位
+            appData.team.forEach(p => {
+              if (p.order > fromOrder && p.order <= toOrder) p.order--;
+            });
+          } else {
+            // 往前移：中间的人全部后移一位
+            appData.team.forEach(p => {
+              if (p.order >= toOrder && p.order < fromOrder) p.order++;
+            });
+          }
+          from.order = toOrder;
+          saveData(); renderTeam(); renderGantt();
+          showToast('人员顺序已调整');
+        }
+      }
+    }
+  });
+  // 公司名可编辑 - 保存
+  container.addEventListener('blur', e => {
+    const editEl = e.target.closest('.company-name-edit');
+    if (editEl) {
+      const cid = editEl.dataset.companyId;
+      const company = appData.companies.find(c => c.id === cid);
+      if (company) {
+        const val = editEl.textContent.trim();
+        if (val && val !== company.name) { company.name = val; saveData(); renderTeam(); renderGantt(); }
+        else { editEl.textContent = company.name; }
+      }
+    }
+  }, true);
+  container.querySelectorAll('.company-header .del-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const cid = this.dataset.companyId;
+      if (cid) removeCompany(cid);
+    });
+  });
+}
+
+function renderCompanyGroup(companyId, company, members) {
+  const label = company ? escHtml(company.name) : '未分组人员';
+  const color = company ? getCompanyColor(appData.companies.indexOf(company)) : 'var(--text-tertiary)';
+  const delBtn = company
+    ? `<button class="del-btn" data-company-id="${company.id}" title="删除此公司">×</button>`
+    : '';
+  const isEditable = !!company;
+  const nameHtml = isEditable
+    ? `<span class="company-name-edit" data-company-id="${company.id}" contenteditable="true">${label}</span>`
+    : `<span>${label}</span>`;
+  return `<div class="company-group">
+    <div class="company-header">
+      <span class="company-color" style="background:${color}"></span>
+      ${nameHtml}
+      ${delBtn}
+    </div>
+    <div class="company-members">
+      ${members.map(p => renderPersonCard(p)).join('')}
+      <button class="add-btn add-person-in-group" data-company-id="${companyId || ''}" style="padding:2px 10px;font-size:11px;">＋</button>
+    </div>
+  </div>`;
+}
+
+function renderPersonCard(p) {
+  const role = ROLE_MAP[p.role] || ROLE_MAP.pd;
+  const initial = p.name ? p.name.charAt(0) : '?';
+  const taskCount = appData.tasks.filter(t => (t.assigneeIds || []).includes(p.id)).length;
+  const warn = taskCount >= 3 ? 'warning' : '';
+  return `<div class="person-card ${role.cls} ${warn}" draggable="true" data-id="${p.id}">
+    <button class="delete-btn" data-id="${p.id}" title="删除">×</button>
+    <span class="avatar">${initial}</span>
+    <span class="name" data-id="${p.id}">${escHtml(p.name)}</span>
+    <span class="role-tag">${role.label}</span>
+    <span class="task-count">${taskCount}项</span>
+  </div>`;
+}
+
+// ==================== 甘特图 ====================
+function calcTimeline() {
+  const deadline = appData.project.deadline ? new Date(appData.project.deadline) : addDays(new Date(), 30);
+  timelineEnd = new Date(deadline); timelineEnd.setHours(23,59,59,0);
+  let earliest = null;
+  appData.tasks.forEach(t => { if (t.startDate) { const d = new Date(t.startDate); if (!earliest || d < earliest) earliest = d; } });
+  if (!earliest) earliest = addDays(timelineEnd, -28);
+  else earliest = addDays(earliest, -2);
+  timelineStart = getMonday(earliest);
+}
+
+function calcDayWidth() {
+  const wrap = document.getElementById('ganttCanvasWrap');
+  const availWidth = Math.max(wrap.clientWidth - 10, 200);
+  const totalDays = daysBetween(timelineStart, timelineEnd);
+  dayWidth = Math.max(currentView === 'week' ? 14 : 6, Math.floor(availWidth / Math.max(totalDays, 1)));
+}
+
+// ====== 并行任务轨道分配 ======
+function allocateTracks(tasks) {
+  const sorted = [...tasks].filter(t => t.startDate).sort((a,b) => new Date(a.startDate) - new Date(b.startDate));
+  const tracks = [];
+  for (const task of sorted) {
+    const taskStart = new Date(task.startDate);
+    const taskEnd = new Date(task.endDate || task.startDate);
+    taskEnd.setHours(23, 59, 59, 0);
+    let placed = false;
+    for (let t = 0; t < tracks.length; t++) {
+      let overlaps = false;
+      for (const existing of tracks[t]) {
+        const existStart = new Date(existing.startDate);
+        const existEnd = new Date(existing.endDate || existing.startDate);
+        existEnd.setHours(23, 59, 59, 0);
+        if (taskStart <= existEnd && taskEnd >= existStart) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (!overlaps) {
+        tracks[t].push(task);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      tracks.push([task]);
+    }
+  }
+  return tracks;
+}
+
+function getSectionHeight(sectionId) {
+  const tasks = appData.tasks.filter(t => t.sectionId === sectionId);
+  if (tasks.length === 0) return TRACK_HEIGHT;
+  const tracks = allocateTracks(tasks);
+  return Math.max(tracks.length, 1) * TRACK_HEIGHT;
+}
+
+function renderGantt() {
+  calcTimeline(); calcDayWidth();
+  const canvas = document.getElementById('ganttCanvas');
+  const totalDays = daysBetween(timelineStart, timelineEnd);
+  const totalW = totalDays * dayWidth;
+  canvas.style.width = totalW + 'px';
+
+  let totalHeight = 0;
+  const sortedSec = [...appData.sections].sort((a,b) => a.order - b.order);
+  sortedSec.forEach(sec => { totalHeight += getSectionHeight(sec.id); });
+  if (appData.milestones && appData.milestones.length > 0) {
+    totalHeight += 44;
+  }
+  canvas.style.minHeight = totalHeight + 'px';
+
+  renderTimeline(canvas, totalW);
+  renderTodayLine(canvas, totalW);
+  renderTaskRows(canvas, sortedSec);
+  renderSidebar(sortedSec);
+  renderMilestone(canvas, totalW);
+  bindTaskDropTargets();
+}
+
+function renderTimeline(canvas, totalW) {
+  const old = canvas.querySelector('.gantt-timeline'); if (old) old.remove();
+  let html = '<div class="gantt-timeline" style="width:'+totalW+'px">';
+  if (currentView === 'week') {
+    let cur = new Date(timelineStart);
+    let weekNum = 1;
+    while (cur <= timelineEnd) {
+      const left = daysBetween(timelineStart, cur) * dayWidth;
+      const weekEnd = addDays(cur, 6);
+      const fe = weekEnd > timelineEnd ? formatDateShort(timelineEnd) : formatDateShort(weekEnd);
+      const fs = formatDateShort(cur);
+      html += `<div class="tick" style="left:${left}px;width:${dayWidth*7}px;">
+        <div style="font-weight:600;font-size:11px;">W${weekNum}</div>
+        <div style="font-size:9px;">${fs}-${fe}</div>
+      </div>`;
+      cur = addDays(cur, 7);
+      weekNum++;
+    }
+  } else {
+    let cur = new Date(timelineStart.getFullYear(), timelineStart.getMonth(), 1);
+    while (cur <= timelineEnd) {
+      const left = daysBetween(timelineStart, cur) * dayWidth;
+      html += `<div class="tick month" style="left:${left}px;">
+        <div style="font-weight:600;">${cur.getFullYear()}/${cur.getMonth()+1}</div>
+      </div>`;
+      cur.setMonth(cur.getMonth() + 1);
+    }
+  }
+  html += '</div>';
+  canvas.insertAdjacentHTML('afterbegin', html);
+}
+
+function renderTodayLine(canvas, totalW) {
+  const old = canvas.querySelector('.today-line'); if (old) old.remove();
+  const today = new Date(); today.setHours(0,0,0,0);
+  const offset = daysBetween(timelineStart, today);
+  if (offset >= 0 && offset <= daysBetween(timelineStart, timelineEnd)) {
+    const line = document.createElement('div');
+    line.className = 'today-line'; line.style.left = offset * dayWidth + 'px';
+    canvas.appendChild(line);
+  }
+}
+
+function getEffectiveStatus(task) {
+  if (task.status === 'completed') return 'completed';
+  if (task.endDate) {
+    const end = new Date(task.endDate); end.setHours(23,59,59,0);
+    if (end < new Date()) return 'delayed';
+  }
+  return task.status || 'not-started';
+}
+
+function renderTaskRows(canvas, sortedSec) {
+  canvas.querySelectorAll('.gantt-row, .task-bar, .task-preview').forEach(el => el.remove());
+  let yOffset = 0;
+  sortedSec.forEach(sec => {
+    const secTasks = appData.tasks.filter(t => t.sectionId === sec.id);
+    const tracks = allocateTracks(secTasks);
+    const rowHeight = Math.max(tracks.length, 1) * TRACK_HEIGHT;
+
+    const row = document.createElement('div');
+    row.className = 'gantt-row'; row.dataset.sectionId = sec.id;
+    row.style.width = canvas.style.width;
+    row.style.height = rowHeight + 'px';
+
+    const totalDays = daysBetween(timelineStart, timelineEnd);
+    for (let d = 0; d <= totalDays; d += 7) {
+      const g = document.createElement('div');
+      g.className = 'grid-line'; g.style.left = d * dayWidth + 'px';
+      row.appendChild(g);
+    }
+
+    tracks.forEach((trackTasks, trackIdx) => {
+      trackTasks.forEach(task => {
+        const bar = createTaskBar(task, trackIdx);
+        row.appendChild(bar);
+      });
+    });
+
+    canvas.appendChild(row);
+    yOffset += rowHeight;
+  });
+  bindGanttMouseEvents(canvas);
+}
+
+function createTaskBar(task, trackIdx) {
+  const startD = task.startDate ? new Date(task.startDate) : new Date(timelineStart);
+  const endD = task.endDate ? new Date(task.endDate) : new Date(timelineEnd);
+  const offset = daysBetween(timelineStart, startD);
+  const duration = Math.max(daysBetween(startD, endD), 1);
+  const effStatus = getEffectiveStatus(task);
+  const bar = document.createElement('div');
+  bar.className = 'task-bar status-' + effStatus;
+  bar.dataset.taskId = task.id;
+  bar.dataset.track = trackIdx || 0;
+  bar.style.left = offset * dayWidth + 'px';
+  bar.style.width = Math.max(duration * dayWidth, 8) + 'px';
+  bar.style.top = (trackIdx || 0) * TRACK_HEIGHT + 3 + 'px';
+
+  let remaining = null;
+  if (task.endDate && task.status !== 'completed') {
+    const today = new Date(); today.setHours(0,0,0,0);
+    remaining = Math.ceil((new Date(task.endDate) - today) / (24*60*60*1000));
+  }
+  const assigneeNames = (task.assigneeIds || []).map(id => { const p = appData.team.find(t => t.id === id); return p ? p.name : null; }).filter(Boolean).join(',');
+  const warnIcon = remaining !== null && remaining <= 0 ? '⚠超期' : remaining !== null && remaining <= 3 ? '⏰' + remaining + '天' : '';
+
+  bar.innerHTML = `<span class="resize-handle left" data-task-id="${task.id}"></span>
+    <span class="bar-name">${escHtml(task.name||'未命名')}${warnIcon ? ' '+escHtml(warnIcon) : ''}</span>
+    ${assigneeNames ? '<span class="bar-assignee">| '+escHtml(assigneeNames)+'</span>' : ''}
+    <span class="resize-handle right" data-task-id="${task.id}"></span>`;
+
+  bar.addEventListener('click', function(e) {
+    if (e.target.closest('.resize-handle')) return;
+    openTaskModal(task.id);
+  });
+  return bar;
+}
+
+// ====== 看图节点渲染（多个看图节点，支持拖动，过期自动变灰） ======
+function renderMilestone(canvas, totalW) {
+  canvas.querySelectorAll('.milestone-marker, .milestone-label').forEach(el => el.remove());
+  const oldRow = canvas.querySelector('.milestone-row');
+  if (oldRow) oldRow.remove();
+
+  const msList = appData.milestones || [];
+  if (msList.length === 0) return;
+
+  const msRow = document.createElement('div');
+  msRow.className = 'milestone-row';
+  msRow.style.width = canvas.style.width;
+
+  const totalDays = daysBetween(timelineStart, timelineEnd);
+  for (let d = 0; d <= totalDays; d += 7) {
+    const g = document.createElement('div');
+    g.className = 'grid-line'; g.style.left = d * dayWidth + 'px';
+    msRow.appendChild(g);
+  }
+
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  msList.forEach(ms => {
+    if (!ms.date) return;
+    const offset = daysBetween(timelineStart, ms.date);
+    if (offset < 0 || offset > totalDays) return;
+
+    const isPast = new Date(ms.date) < today;
+
+    const marker = document.createElement('div');
+    marker.className = 'milestone-marker' + (isPast ? ' milestone-past' : '');
+    marker.style.left = offset * dayWidth + 'px';
+    marker.style.top = '8px';
+    marker.dataset.msId = ms.id;
+    marker.title = (ms.reviewer || '领导') + '看图' + (ms.note ? '：' + ms.note : '');
+    marker.addEventListener('dblclick', (e) => { e.stopPropagation(); openMilestoneModal(); });
+    msRow.appendChild(marker);
+
+    const label = document.createElement('div');
+    label.className = 'milestone-label' + (isPast ? ' milestone-past' : '');
+    label.style.left = offset * dayWidth + 'px';
+    label.style.top = '24px';
+    label.textContent = '👁 ' + (ms.reviewer || '领导') + '看图' + (ms.note ? '：' + ms.note : '');
+    msRow.appendChild(label);
+  });
+
+  canvas.appendChild(msRow);
+}
+
+function renderSidebar(sortedSec) {
+  const sidebar = document.getElementById('ganttSidebar');
+  let html = '';
+  sortedSec.forEach(sec => {
+    const cnt = appData.tasks.filter(t => t.sectionId === sec.id).length;
+    const height = getSectionHeight(sec.id);
+    html += `<div class="section-row" data-section-id="${sec.id}" style="height:${height}px;">
+      <input class="edit-name" value="${escHtml(sec.name)}" data-section-id="${sec.id}">
+      <span style="font-size:10px;color:var(--text-tertiary);margin:0 4px;flex-shrink:0;">${cnt}项</span>
+      <div class="sec-actions">
+        <button class="add-task-btn" data-section-id="${sec.id}" title="添加任务">＋</button>
+        <button class="del-sec-btn" data-section-id="${sec.id}" title="删除板块">×</button>
+      </div>
+    </div>`;
+  });
+  html += `<div class="add-section-row">
+    <button onclick="addSection()">＋ 添加进度大项</button>
+  </div>`;
+  sidebar.innerHTML = html;
+
+  sidebar.querySelectorAll('.edit-name').forEach(inp => {
+    inp.addEventListener('blur', function() {
+      const sec = appData.sections.find(s => s.id === this.dataset.sectionId);
+      if (sec && this.value.trim()) { sec.name = this.value.trim(); saveData(); }
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  });
+  sidebar.querySelectorAll('.add-task-btn').forEach(btn => {
+    btn.addEventListener('click', function() { addNewTask(this.dataset.sectionId); });
+  });
+  sidebar.querySelectorAll('.del-sec-btn').forEach(btn => {
+    btn.addEventListener('click', function() { deleteSection(this.dataset.sectionId); });
+  });
+}
+
+// ====== 板块管理 ======
+function addSection() {
+  const name = prompt('请输入新板块名称：');
+  if (!name || !name.trim()) return;
+  const maxOrder = Math.max(...appData.sections.map(s => s.order), -1);
+  appData.sections.push({ id: genId(), name: name.trim(), order: maxOrder + 1 });
+  saveData(); renderAll(); showToast('已添加板块：' + name);
+}
+function deleteSection(id) {
+  if (!confirm('确定删除此板块及下辖所有任务？')) return;
+  appData.sections = appData.sections.filter(s => s.id !== id);
+  appData.tasks = appData.tasks.filter(t => t.sectionId !== id);
+  saveData(); renderAll(); showToast('板块已删除');
+}
+
+// ====== 甘特图交互 ======
+function bindGanttMouseEvents(canvas) {
+  if (!canvas._mouseBound) {
+    canvas.addEventListener('mousedown', onGanttMouseDown);
+    canvas._mouseBound = true;
+  }
+}
+
+function getDateFromX(clientX) {
+  const wrap = document.getElementById('ganttCanvasWrap');
+  const rect = wrap.getBoundingClientRect();
+  const x = clientX - rect.left + wrap.scrollLeft - 10;
+  const totalDays = daysBetween(timelineStart, timelineEnd);
+  const ratio = Math.max(0, Math.min(1, x / Math.max(totalDays * dayWidth, 1)));
+  return addDays(timelineStart, Math.round(ratio * totalDays));
+}
+
+function getSectionRowFromY(clientY) {
+  const wrap = document.getElementById('ganttCanvasWrap');
+  const rect = wrap.getBoundingClientRect();
+  const y = clientY - rect.top + wrap.scrollTop;
+  const rows = document.querySelectorAll('.gantt-row');
+  for (const row of rows) {
+    const r = row.getBoundingClientRect();
+    const rowTop = r.top - rect.top + wrap.scrollTop;
+    if (y >= rowTop && y < rowTop + row.offsetHeight) return row.dataset.sectionId;
+  }
+  return null;
+}
+
+function getTrackFromY(clientY, sectionId) {
+  const wrap = document.getElementById('ganttCanvasWrap');
+  const rect = wrap.getBoundingClientRect();
+  const y = clientY - rect.top + wrap.scrollTop;
+  const rows = document.querySelectorAll('.gantt-row');
+  for (const row of rows) {
+    if (row.dataset.sectionId !== sectionId) continue;
+    const r = row.getBoundingClientRect();
+    const rowTop = r.top - rect.top + wrap.scrollTop;
+    const relY = y - rowTop;
+    return Math.floor(relY / TRACK_HEIGHT);
+  }
+  return 0;
+}
+
+function onGanttMouseDown(e) {
+  const handle = e.target.closest('.resize-handle');
+  if (handle) {
+    const taskId = handle.dataset.taskId;
+    const task = appData.tasks.find(t => t.id === taskId);
+    dragState = {
+      mode: handle.classList.contains('left') ? 'resize-left' : 'resize-right',
+      taskId, startX: e.clientX, moved: false,
+      originalStart: task ? (task.startDate ? new Date(task.startDate) : null) : null,
+      originalEnd: task ? (task.endDate ? new Date(task.endDate) : null) : null
+    };
+    e.preventDefault(); return;
+  }
+
+  const taskBar = e.target.closest('.task-bar');
+  if (taskBar) {
+    dragState = { mode: 'pending', taskId: taskBar.dataset.taskId, startX: e.clientX, startY: e.clientY, moved: false, startTrack: parseInt(taskBar.dataset.track) || 0 };
+    e.preventDefault(); return;
+  }
+
+  // 看图节点拖拽
+  const msMarker = e.target.closest('.milestone-marker');
+  if (msMarker) {
+    dragState = {
+      mode: 'milestone-drag',
+      msId: msMarker.dataset.msId,
+      startX: e.clientX,
+      originalLeft: parseInt(msMarker.style.left) || 0,
+      markerEl: msMarker
+    };
+    e.preventDefault(); return;
+  }
+
+  const row = e.target.closest('.gantt-row');
+  if (row) {
+    const date = getDateFromX(e.clientX);
+    dragState = {
+      mode: 'create', sectionId: row.dataset.sectionId,
+      startX: e.clientX, startDate: date, endDate: addDays(date, 1), moved: false,
+      previewEl: null
+    };
+    const preview = document.createElement('div');
+    preview.className = 'task-preview';
+    row.appendChild(preview);
+    dragState.previewEl = preview;
+    updateCreatePreview(e);
+    e.preventDefault();
+  }
+}
+
+function onGanttMouseMove(e) {
+  if (!dragState) return;
+
+  // 看图节点拖拽
+  if (dragState.mode === 'milestone-drag') {
+    const dx = e.clientX - dragState.startX;
+    const totalDays = daysBetween(timelineStart, timelineEnd);
+    const maxLeft = totalDays * dayWidth;
+    const newLeft = Math.max(0, Math.min(maxLeft, dragState.originalLeft + dx));
+    dragState.markerEl.style.left = newLeft + 'px';
+    // 同步更新对应的 label
+    const row = dragState.markerEl.closest('.milestone-row');
+    if (row) {
+      const markers = row.querySelectorAll('.milestone-marker');
+      const labels = row.querySelectorAll('.milestone-label');
+      const idx = Array.from(markers).indexOf(dragState.markerEl);
+      if (labels[idx]) labels[idx].style.left = newLeft + 'px';
+    }
+    return;
+  }
+
+  if (!dragState.moved) {
+    const dx = Math.abs(e.clientX - dragState.startX);
+    const dy = Math.abs(e.clientY - dragState.startY);
+    if (dx < 3 && dy < 3) return;
+    dragState.moved = true;
+    if (dragState.mode === 'pending') {
+      const task = appData.tasks.find(t => t.id === dragState.taskId);
+      dragState = {
+        mode: 'move', taskId: dragState.taskId, startX: dragState.startX, startY: dragState.startY, moved: true,
+        originalStart: task ? (task.startDate ? new Date(task.startDate) : null) : null,
+        originalEnd: task ? (task.endDate ? new Date(task.endDate) : null) : null,
+        originalSectionId: task ? task.sectionId : null,
+        startTrack: dragState.startTrack || 0,
+        currentTrack: dragState.startTrack || 0
+      };
+    }
+  }
+
+  if (dragState.mode === 'create') { updateCreatePreview(e); return; }
+
+  if (dragState.mode === 'move') {
+    const dx = e.clientX - dragState.startX;
+    const dayShift = Math.round(dx / Math.max(dayWidth, 1));
+    const bar = document.querySelector(`.task-bar[data-task-id="${dragState.taskId}"]`);
+    if (bar && dragState.originalStart) {
+      const origLeft = daysBetween(timelineStart, dragState.originalStart) * dayWidth;
+      bar.style.left = Math.max(0, origLeft + dayShift * dayWidth) + 'px';
+    }
+    const newSection = getSectionRowFromY(e.clientY);
+    document.querySelectorAll('.gantt-row').forEach(r => r.classList.remove('drop-highlight'));
+    if (newSection) {
+      const targetRow = document.querySelector(`.gantt-row[data-section-id="${newSection}"]`);
+      if (targetRow) targetRow.classList.add('drop-highlight');
+    }
+    return;
+  }
+
+  if (dragState.mode === 'resize-left' || dragState.mode === 'resize-right') {
+    const dx = e.clientX - dragState.startX;
+    const dayShift = Math.round(dx / Math.max(dayWidth, 1));
+    const bar = document.querySelector(`.task-bar[data-task-id="${dragState.taskId}"]`);
+    if (!bar || !dragState.originalStart || !dragState.originalEnd) return;
+    const origLeft = daysBetween(timelineStart, dragState.originalStart) * dayWidth;
+    const origDur = Math.max(daysBetween(dragState.originalStart, dragState.originalEnd), 1) * dayWidth;
+    if (dragState.mode === 'resize-left') {
+      const newLeft = origLeft + dayShift * dayWidth;
+      const newWidth = origDur - dayShift * dayWidth;
+      if (newWidth > dayWidth) { bar.style.left = newLeft + 'px'; bar.style.width = newWidth + 'px'; }
+    } else {
+      const newWidth = origDur + dayShift * dayWidth;
+      if (newWidth > dayWidth) bar.style.width = newWidth + 'px';
+    }
+  }
+}
+
+function onGanttMouseUp(e) {
+  if (!dragState) return;
+  const state = dragState; dragState = null;
+  document.querySelectorAll('.gantt-row').forEach(r => r.classList.remove('drop-highlight'));
+
+  // 看图节点拖拽完成
+  if (state.mode === 'milestone-drag') {
+    const ms = appData.milestones.find(m => m.id === state.msId);
+    if (ms) {
+      const totalDays = daysBetween(timelineStart, timelineEnd);
+      const dayOffset = Math.round(parseInt(state.markerEl.style.left) / dayWidth);
+      const clampedOffset = Math.max(0, Math.min(totalDays, dayOffset));
+      ms.date = addDays(timelineStart, clampedOffset).toISOString().slice(0,10);
+      saveData(); renderGantt();
+    }
+    return;
+  }
+
+  if (!state.moved) {
+    if (state.mode === 'create' && state.previewEl) {
+      state.previewEl.remove();
+    }
+    return;
+  }
+
+  if (state.mode === 'create') {
+    if (state.previewEl) state.previewEl.remove();
+    const endDate = getDateFromX(e.clientX);
+    const s = new Date(Math.min(state.startDate, endDate));
+    const en = new Date(Math.max(state.startDate, endDate));
+    if (daysBetween(s, en) < 1) { showToast('任务至少持续1天','error'); return; }
+    createTaskInSection(state.sectionId, s, en);
+    return;
+  }
+
+  if (state.mode === 'move') {
+    const task = appData.tasks.find(t => t.id === state.taskId);
+    if (!task) return;
+    const dx = e.clientX - state.startX;
+    const dayShift = Math.round(dx / Math.max(dayWidth, 1));
+    if (dayShift !== 0 && state.originalStart) {
+      task.startDate = addDays(state.originalStart, dayShift).toISOString().slice(0,10);
+      if (state.originalEnd) task.endDate = addDays(state.originalEnd, dayShift).toISOString().slice(0,10);
+    }
+    const newSection = getSectionRowFromY(e.clientY);
+    if (newSection) {
+      task.sectionId = newSection;
+    }
+    saveData(); renderAll();
+    return;
+  }
+
+  if (state.mode === 'resize-left' || state.mode === 'resize-right') {
+    const task = appData.tasks.find(t => t.id === state.taskId);
+    if (!task) return;
+    const dx = e.clientX - state.startX;
+    const dayShift = Math.round(dx / Math.max(dayWidth, 1));
+    if (state.mode === 'resize-left' && state.originalStart) {
+      const newStart = addDays(state.originalStart, dayShift);
+      if (state.originalEnd && newStart < state.originalEnd) task.startDate = newStart.toISOString().slice(0,10);
+    } else if (state.originalEnd) {
+      const newEnd = addDays(state.originalEnd, dayShift);
+      if (state.originalStart && newEnd > state.originalStart) task.endDate = newEnd.toISOString().slice(0,10);
+    }
+    saveData(); renderAll();
+  }
+}
+
+function updateCreatePreview(e) {
+  if (!dragState || dragState.mode !== 'create' || !dragState.previewEl) return;
+  const startOff = daysBetween(timelineStart, dragState.startDate) * dayWidth;
+  const endDate = getDateFromX(e.clientX);
+  const endOff = daysBetween(timelineStart, endDate) * dayWidth;
+  const left = Math.min(startOff, endOff);
+  const width = Math.abs(endOff - startOff);
+  dragState.previewEl.style.left = Math.max(0, left) + 'px';
+  dragState.previewEl.style.width = Math.max(dayWidth, width) + 'px';
+}
+
+// ====== 任务CRUD ======
+function createTaskInSection(sectionId, startDate, endDate) {
+  const task = {
+    id: genId(), sectionId, name: '新任务',
+    startDate: startDate.toISOString().slice(0,10),
+    endDate: endDate.toISOString().slice(0,10),
+    priority: 'medium', status: 'not-started',
+    description: '', deliverables: '', link: '', assigneeIds: [],
+    order: appData.tasks.filter(t => t.sectionId === sectionId).length,
+    track: 0
+  };
+  appData.tasks.push(task); saveData(); renderAll();
+  setTimeout(() => openTaskModal(task.id), 100);
+}
+
+function addNewTask(sectionId) {
+  const deadline = appData.project.deadline ? new Date(appData.project.deadline) : addDays(new Date(), 30);
+  let startDate = addDays(deadline, -7);
+  let endDate = new Date(deadline);
+  if (startDate >= endDate) startDate = new Date(endDate.getTime() - 24*60*60*1000);
+  const task = {
+    id: genId(), sectionId, name: '新任务',
+    startDate: startDate.toISOString().slice(0,10),
+    endDate: endDate.toISOString().slice(0,10),
+    priority: 'medium', status: 'not-started',
+    description: '', deliverables: '', link: '', assigneeIds: [],
+    order: appData.tasks.filter(t => t.sectionId === sectionId).length,
+    track: 0
+  };
+  appData.tasks.push(task); saveData(); renderAll();
+  setTimeout(() => openTaskModal(task.id), 100);
+}
+
+function openTaskModal(taskId) {
+  const task = appData.tasks.find(t => t.id === taskId);
+  if (!task) { showToast('任务不存在','error'); return; }
+  document.getElementById('editTaskId').value = taskId;
+  document.getElementById('editTaskName').value = task.name || '';
+  document.getElementById('editTaskStatus').value = task.status || 'not-started';
+  document.getElementById('editTaskPriority').value = task.priority || 'medium';
+  document.getElementById('editTaskStart').value = task.startDate || '';
+  document.getElementById('editTaskEnd').value = task.endDate || '';
+  document.getElementById('editTaskDesc').value = task.description || '';
+  document.getElementById('editTaskDeliverables').value = task.deliverables || '';
+  document.getElementById('editTaskLink').value = task.link || '';
+  const assigneeContainer = document.getElementById('editTaskAssignees');
+  const names = (task.assigneeIds || []).map(id => { const p = appData.team.find(t => t.id === id); return p ? p.name : null; }).filter(Boolean);
+  assigneeContainer.innerHTML = names.length
+    ? names.map(n => '<span class="assignee-tag">' + escHtml(n) + '</span>').join('')
+    : '<span style="font-size:12px;color:var(--text-tertiary);">暂无负责人</span>';
+  document.getElementById('taskModal').classList.add('show');
+}
+
+function closeTaskModal() { document.getElementById('taskModal').classList.remove('show'); }
+
+function saveTask() {
+  const id = document.getElementById('editTaskId').value;
+  const task = appData.tasks.find(t => t.id === id);
+  if (!task) return;
+  task.name = document.getElementById('editTaskName').value.trim() || '未命名任务';
+  task.status = document.getElementById('editTaskStatus').value;
+  task.priority = document.getElementById('editTaskPriority').value;
+  task.startDate = document.getElementById('editTaskStart').value;
+  task.endDate = document.getElementById('editTaskEnd').value;
+  task.description = document.getElementById('editTaskDesc').value;
+  task.deliverables = document.getElementById('editTaskDeliverables').value;
+  task.link = document.getElementById('editTaskLink').value;
+  saveData(); closeTaskModal(); renderAll(); showToast('任务已保存');
+}
+
+function deleteTask() {
+  const id = document.getElementById('editTaskId').value;
+  if (!confirm('确定删除此任务？')) return;
+  appData.tasks = appData.tasks.filter(t => t.id !== id);
+  saveData(); closeTaskModal(); renderAll(); showToast('任务已删除');
+}
+
+// ====== 看图节点 v7 final ======
+// _msWorking: 编辑期间的独立工作数组，appData.milestones 只在保存/取消时修改
+let _msWorking = null;
+
+function openMilestoneModal() {
+  // 深拷贝 appData.milestones 到工作数组，整个编辑期间 appData.milestones 不变
+  _msWorking = (appData.milestones || []).map(m => ({ id: m.id, date: m.date, reviewer: m.reviewer, note: m.note }));
+  renderMsList();
+  document.getElementById('milestoneModal').classList.add('show');
+}
+
+function renderMsList() {
+  const list = document.getElementById('milestoneList');
+  if (!_msWorking || _msWorking.length === 0) {
+    list.innerHTML = '<div class="ms-empty-hint" style="color:var(--text-tertiary);font-size:13px;padding:12px 8px;">暂无看图节点，点击下方按钮添加。</div>';
+  } else {
+    list.innerHTML = _msWorking.map(m => renderMsItem(m)).join('');
+  }
+}
+
+function renderMsItem(m) {
+  return '<div class="milestone-modal-item" data-id="' + m.id + '" style="padding:10px;border:1px solid var(--border-light);border-radius:6px;margin-bottom:8px;">'
+    + '<div style="display:flex;gap:8px;margin-bottom:6px;">'
+    + '<div class="field" style="flex:1;margin:0;"><label style="font-size:11px;">看图日期</label><input type="date" class="ms-date" value="' + (m.date||'') + '"></div>'
+    + '<div class="field" style="flex:1;margin:0;"><label style="font-size:11px;">看图人</label><input type="text" class="ms-reviewer" value="' + escHtml(m.reviewer||'') + '" placeholder="如：张总"></div>'
+    + '</div>'
+    + '<div style="display:flex;gap:8px;align-items:end;">'
+    + '<div class="field" style="flex:1;margin:0;"><label style="font-size:11px;">备注</label><input type="text" class="ms-note" value="' + escHtml(m.note||'') + '" placeholder="如：汇报阶段性成果"></div>'
+    + '<button class="del-ms-btn" data-id="' + m.id + '" style="padding:4px 10px;border:1px solid var(--danger);border-radius:4px;background:transparent;color:var(--danger);font-size:11px;cursor:pointer;white-space:nowrap;height:28px;">删除</button>'
+    + '</div></div>';
+}
+
+function closeMilestoneModal() {
+  document.getElementById('milestoneModal').classList.remove('show');
+  _msWorking = null;
+}
+
+function cancelMilestoneModal() {
+  // appData.milestones 从未被修改，直接关闭即可
+  closeMilestoneModal();
+  renderGantt();
+}
+
+function addMilestoneModalItem() {
+  if (!_msWorking) _msWorking = [];
+  var id = genId();
+  _msWorking.push({ id: id, date: '', reviewer: '', note: '' });
+  // 全量重渲染，确保 DOM 与 _msWorking 完全一致
+  // 重渲染前先把已填写但未保存的值同步回 _msWorking
+  flushMsDomToWorking();
+  renderMsList();
+}
+
+function flushMsDomToWorking() {
+  if (!_msWorking) return;
+  var items = document.querySelectorAll('.milestone-modal-item');
+  for (var i = 0; i < items.length; i++) {
+    var itemEl = items[i];
+    var id = itemEl.dataset.id;
+    var m = _msWorking.find(function(x) { return x.id === id; });
+    if (m) {
+      m.date = itemEl.querySelector('.ms-date').value;
+      m.reviewer = itemEl.querySelector('.ms-reviewer').value.trim() || '领导';
+      m.note = itemEl.querySelector('.ms-note').value.trim();
+    }
+  }
+}
+
+// 事件委托：删除看图节点（只修改 _msWorking 和 DOM，不动 appData）
+document.getElementById('milestoneList').addEventListener('click', function(e) {
+  var btn = e.target.closest('.del-ms-btn');
+  if (!btn) return;
+  var id = btn.dataset.id;
+  if (_msWorking) {
+    _msWorking = _msWorking.filter(function(m) { return m.id !== id; });
+  }
+  var item = btn.closest('.milestone-modal-item');
+  if (item) item.remove();
+  if (this.querySelectorAll('.milestone-modal-item').length === 0) {
+    this.innerHTML = '<div class="ms-empty-hint" style="color:var(--text-tertiary);font-size:13px;padding:12px 8px;">暂无看图节点，点击下方按钮添加。</div>';
+  }
+});
+
+function saveMilestones() {
+  if (!_msWorking) { closeMilestoneModal(); return; }
+  // 先将 DOM 中当前值同步回 _msWorking
+  flushMsDomToWorking();
+  // 过滤出有日期的节点，赋值给 appData.milestones
+  appData.milestones = _msWorking.filter(function(m) { return m.date; });
+  _msWorking = null;
+  saveData(); closeMilestoneModal(); renderGantt(); showToast('已保存 ' + appData.milestones.length + ' 个看图节点');
+}
+
+// ====== 人员拖拽到任务条 ======
+function bindTaskDropTargets() {
+  document.querySelectorAll('.task-bar').forEach(bar => {
+    bar.addEventListener('dragover', e => { e.preventDefault(); bar.classList.add('drag-over'); });
+    bar.addEventListener('dragleave', () => bar.classList.remove('drag-over'));
+    bar.addEventListener('drop', e => {
+      e.preventDefault(); bar.classList.remove('drag-over');
+      const personId = e.dataTransfer.getData('text/plain');
+      const taskId = bar.dataset.taskId;
+      if (!personId || !taskId) return;
+      const task = appData.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      if (!task.assigneeIds) task.assigneeIds = [];
+      if (!task.assigneeIds.includes(personId)) {
+        task.assigneeIds.push(personId); saveData();
+        const wrap = document.getElementById('ganttCanvasWrap');
+        const sp = { left: wrap.scrollLeft, top: wrap.scrollTop };
+        renderGantt();
+        wrap.scrollLeft = sp.left; wrap.scrollTop = sp.top;
+        updateTeamTaskCounts();
+        showToast('已分配负责人');
+      }
+    });
+  });
+}
+function updateTeamTaskCounts() {
+  document.querySelectorAll('.person-card').forEach(card => {
+    const id = card.dataset.id;
+    if (!id) return;
+    const count = appData.tasks.filter(t => (t.assigneeIds || []).includes(id)).length;
+    const cntEl = card.querySelector('.task-count');
+    if (cntEl) cntEl.textContent = count + '项';
+    card.classList.toggle('warning', count >= 3);
+  });
+}
+
+// ====== 视图切换 ======
+function setView(view) {
+  currentView = view;
+  document.querySelectorAll('.view-controls button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  renderGantt();
+}
+
+// ====== 全部渲染 ======
+function renderAll() { renderProject(); renderTeam(); renderGantt(); }
+
+// ====== 编辑相关 ======
+function setupProjectEditing() {
+  const titleEl = document.getElementById('projectTitle');
+  titleEl.addEventListener('dblclick', function() {
+    this.contentEditable = 'true'; this.classList.add('editing'); this.focus();
+    const sel = window.getSelection(); const range = document.createRange();
+    range.selectNodeContents(this); sel.removeAllRanges(); sel.addRange(range);
+  });
+  titleEl.addEventListener('blur', function() {
+    this.contentEditable = 'false'; this.classList.remove('editing');
+    const val = this.textContent.trim();
+    if (val && val !== appData.project.name) { appData.project.name = val; saveData(); renderAll(); }
+    else { this.textContent = appData.project.name || '点击编辑竞赛名称'; }
+  });
+  titleEl.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+  });
+
+  document.querySelectorAll('#projectCard .value[data-field]').forEach(el => {
+    el.addEventListener('dblclick', function() {
+      this.contentEditable = 'true'; this.classList.add('editing'); this.focus();
+      const sel = window.getSelection(); const range = document.createRange();
+      range.selectNodeContents(this); sel.removeAllRanges(); sel.addRange(range);
+    });
+    el.addEventListener('blur', function() {
+      this.contentEditable = 'false'; this.classList.remove('editing');
+      const field = this.dataset.field, val = this.textContent.trim();
+      if (val && val !== appData.project[field]) { appData.project[field] = val; saveData(); renderAll(); }
+    });
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && this.dataset.field !== 'description') { e.preventDefault(); this.blur(); }
+    });
+  });
+
+  document.getElementById('deadlineInput').addEventListener('change', function() {
+    if (this.value) { appData.project.deadline = this.value; saveData(); renderAll(); }
+  });
+
+  document.getElementById('teamList').addEventListener('dblclick', function(e) {
+    const nameEl = e.target.closest('.name'); if (!nameEl) return;
+    const person = appData.team.find(p => p.id === nameEl.dataset.id); if (!person) return;
+    const input = document.createElement('input');
+    input.type = 'text'; input.value = person.name;
+    input.style.width = '70px'; input.style.fontSize = '12px';
+    input.style.border = '1px solid var(--primary)'; input.style.borderRadius = '3px';
+    input.style.padding = '1px 4px'; input.style.background = 'var(--bg-input)'; input.style.color = 'var(--text-primary)';
+    nameEl.replaceWith(input); input.focus(); input.select();
+    const save = () => { person.name = input.value.trim() || person.name; saveData(); renderAll(); };
+    input.addEventListener('blur', save);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+  });
+}
+
+// ====== 人员/公司管理事件 ======
+function setupTeamActions() {
+  const popup = document.getElementById('roleSelectPopup');
+
+  document.getElementById('addCompanyBtn').addEventListener('click', addCompany);
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#roleSelectPopup') && !e.target.closest('.add-person-in-group')) popup.classList.remove('show');
+  });
+
+  popup.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const name = prompt('请输入人员姓名：');
+      if (!name || !name.trim()) return;
+      const cid = popup.dataset.companyId || '';
+      appData.team.push({ id: genId(), companyId: cid, role: this.dataset.role, name: name.trim(), order: appData.team.length });
+      saveData(); renderAll(); popup.classList.remove('show');
+    });
+  });
+
+  document.getElementById('teamList').addEventListener('click', function(e) {
+    const addBtn = e.target.closest('.add-person-in-group');
+    if (addBtn) {
+      const cid = addBtn.dataset.companyId || '';
+      popup.dataset.companyId = cid;
+      popup.classList.toggle('show');
+      const rect = addBtn.getBoundingClientRect();
+      popup.style.top = (rect.bottom + 4) + 'px'; popup.style.left = rect.left + 'px';
+    }
+  });
+
+  document.getElementById('teamList').addEventListener('click', function(e) {
+    const delBtn = e.target.closest('.delete-btn'); if (!delBtn) return;
+    const id = delBtn.dataset.id;
+    if (!confirm('确定移除此人员？')) return;
+    appData.team = appData.team.filter(p => p.id !== id);
+    appData.tasks.forEach(t => { if (t.assigneeIds) t.assigneeIds = t.assigneeIds.filter(aid => aid !== id); });
+    saveData(); renderAll();
+  });
+}
+
+function setupDivider() {
+  document.getElementById('divider').addEventListener('mousedown', e => {
+    dividerDragging = true;
+    document.getElementById('divider').classList.add('active');
+    document.body.style.cursor = 'row-resize'; document.body.style.userSelect = 'none';
+  });
+}
+
+// ====== 导出 ======
+function exportPNG() {
+  const container = document.getElementById('ganttContainer');
+  if (typeof html2canvas === 'undefined') { showToast('html2canvas库未加载','error'); return; }
+  showToast('正在生成PNG...');
+  html2canvas(container, { scale: 2, backgroundColor: '#fff', useCORS: true, logging: false })
+    .then(canvas => {
+      const link = document.createElement('a');
+      link.download = '甘特图_' + (appData.project.name || '计划') + '_' + new Date().toISOString().slice(0,10) + '.png';
+      link.href = canvas.toDataURL('image/png'); link.click(); showToast('PNG导出成功！');
+    }).catch(err => { showToast('导出PNG失败','error'); console.error(err); });
+}
+
+function exportExcel() {
+  if (appData.tasks.length === 0) { showToast('暂无任务可导出','error'); return; }
+  const rows = [['序号','所属板块','任务名称','开始日期','结束日期','状态','优先级','负责人','描述','交付物','链接']];
+  const sortedSec = [...appData.sections].sort((a,b) => a.order - b.order);
+  appData.tasks.forEach((task, idx) => {
+    const sec = appData.sections.find(s => s.id === task.sectionId);
+    const assignees = (task.assigneeIds || []).map(id => { const p = appData.team.find(t => t.id === id); return p ? p.name : ''; }).join('、');
+    const sm = {'not-started':'未开始','in-progress':'进行中','completed':'已完成','delayed':'延期'};
+    const pm = {'low':'低','medium':'中','high':'高'};
+    rows.push([idx+1, sec ? sec.name : '', task.name||'', task.startDate||'', task.endDate||'', sm[task.status]||task.status, pm[task.priority]||task.priority, assignees, task.description||'', task.deliverables||'', task.link||'']);
+  });
+  if (typeof XLSX !== 'undefined') {
+    const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{wch:5},{wch:14},{wch:20},{wch:12},{wch:12},{wch:8},{wch:6},{wch:12},{wch:20},{wch:20},{wch:20}];
+    XLSX.utils.book_append_sheet(wb, ws, '任务列表');
+    XLSX.writeFile(wb, '任务列表_' + (appData.project.name||'计划') + '_' + new Date().toISOString().slice(0,10) + '.xlsx');
+    showToast('Excel导出成功！');
+  } else { showToast('xlsx库未加载','error'); }
+}
+
+// ====== 模板 ======
+function loadTemplate() {
+  if (appData.tasks.length > 0 && !confirm('导入模板将覆盖现有任务数据，是否继续？')) return;
+  const deadline = appData.project.deadline ? new Date(appData.project.deadline) : addDays(new Date(), 30);
+  const DAY = 24*60*60*1000;
+  const tpl = [
+    { sid: 's1', n: '场地踏勘与现状调研',           s: -21, e: -18, p: 'high' },
+    { sid: 's1', n: '上位规划解读',                 s: -20, e: -18, p: 'medium' },
+    { sid: 's1', n: '案例研究与分析报告',            s: -19, e: -16, p: 'medium' },
+    { sid: 's1', n: 'SWOT分析及初步策略',            s: -17, e: -15, p: 'medium' },
+    { sid: 's2', n: '设计理念与概念推导',            s: -15, e: -12, p: 'high' },
+    { sid: 's2', n: '总体功能布局规划',              s: -14, e: -11, p: 'high' },
+    { sid: 's2', n: '交通流线组织方案',              s: -13, e: -10, p: 'medium' },
+    { sid: 's2', n: '概念草图与体块模型',            s: -12, e: -9, p: 'high' },
+    { sid: 's3', n: '空间形态深化设计',              s: -10, e: -7, p: 'high' },
+    { sid: 's3', n: '景观系统与开放空间设计',         s: -10, e: -7, p: 'medium' },
+    { sid: 's3', n: '经济技术指标核算',              s: -9, e: -7, p: 'medium' },
+    { sid: 's4', n: '中期汇报PPT制作',              s: -8, e: -6, p: 'high' },
+    { sid: 's4', n: '中期汇报与专家评审',            s: -6, e: -6, p: 'high' },
+    { sid: 's4', n: '方案调整与修改',               s: -5, e: -4, p: 'high' },
+    { sid: 's5', n: '效果图与分析图制作',            s: -6, e: -3, p: 'high' },
+    { sid: 's5', n: '图纸排版与版面设计',            s: -5, e: -2, p: 'high' },
+    { sid: 's5', n: '设计说明与文本撰写',            s: -5, e: -2, p: 'medium' },
+    { sid: 's6', n: '最终成果整合校对',              s: -3, e: -1, p: 'high' },
+    { sid: 's6', n: '打印装订与封装',               s: -2, e: -1, p: 'high' },
+    { sid: 's6', n: '最终提交与存档',               s: -1, e: 0, p: 'high', st: 'in-progress' }
+  ];
+  appData.tasks = tpl.map((t, i) => {
+    const sd = new Date(deadline.getTime() + t.s * DAY);
+    const ed = new Date(deadline.getTime() + t.e * DAY);
+    return { id: genId(), sectionId: t.sid, name: t.n, startDate: sd.toISOString().slice(0,10), endDate: ed.toISOString().slice(0,10), priority: t.p, status: t.st||'not-started', description: '', deliverables: '', link: '', assigneeIds: [], order: i, track: 0 };
+  });
+  const ordered = [];
+  [...appData.sections].sort((a,b)=>a.order-b.order).forEach(sec => { appData.tasks.filter(t => t.sectionId === sec.id).forEach(t => ordered.push(t)); });
+  ordered.forEach((t,i) => t.order = i);
+  appData.tasks = ordered;
+  saveData(); renderAll(); showToast('模板已导入！共 ' + appData.tasks.length + ' 项任务');
+}
+
+function resetAll() {
+  if (!confirm('确定要重置所有数据？此操作不可恢复！')) return;
+  localStorage.removeItem('urbanPlanData2');
+  localStorage.removeItem('urbanPlanTheme');
+  appData = getDefaultData(); saveData(); renderAll(); showToast('已重置');
+}
+
+// ====== 计时器 ======
+let countdownTimer = null;
+function startCountdownTimer() {
+  clearInterval(countdownTimer);
+  countdownTimer = setInterval(updateCountdown, 60000);
+}
+
+// ====== 窗口resize ======
+window.addEventListener('resize', () => { clearTimeout(window._resizeTimer); window._resizeTimer = setTimeout(renderGantt, 200); });
+
+// ====== 初始化 ======
+function init() {
+  loadTheme();
+  loadData();
+
+  document.addEventListener('mousemove', onGanttMouseMove);
+  document.addEventListener('mouseup', onGanttMouseUp);
+
+  document.addEventListener('mousemove', e => {
+    if (!dividerDragging) return;
+    const appRect = document.getElementById('app').getBoundingClientRect();
+    const pct = Math.max(15, Math.min(60, (e.clientY - appRect.top) / appRect.height * 100));
+    document.getElementById('topPane').style.height = pct + '%';
+  });
+  document.addEventListener('mouseup', () => {
+    if (dividerDragging) {
+      dividerDragging = false; document.getElementById('divider').classList.remove('active');
+      document.body.style.cursor = ''; document.body.style.userSelect = '';
+      renderGantt();
+    }
+  });
+
+  setupProjectEditing(); setupTeamActions(); setupDivider(); startCountdownTimer();
+  renderAll();
+  if (appData.tasks.length === 0) {
+    setTimeout(() => { if (confirm('当前没有任务，是否导入标准计划模板？')) loadTemplate(); }, 500);
+  }
+  console.log('🏗 城市设计竞赛计划看板 v6 已启动');
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
